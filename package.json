@@ -1,0 +1,48 @@
+{
+  "name": "dynamic-island",
+  "version": "1.0.0",
+  "description": "A macOS Dynamic Island clone for Windows with music playback and message notifications",
+  "main": "main.js",
+  "scripts": {
+    "start": "node launch.js",
+    "dev": "node launch.js --dev",
+    "build": "node build-portable.js",
+    "build:win": "node build-portable.js",
+    "build:dir": "node build-portable.js"
+  },
+  "author": "Dynamic Island",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.dynamicisland.app",
+    "productName": "灵动岛",
+    "win": {
+      "target": [
+        { "target": "dir", "arch": ["x64"] }
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "server.js",
+      "launch.js",
+      "windows-native.js",
+      "renderer/**/*",
+      "assets/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "bridge-dist/island-bridge.exe",
+        "to": "island-bridge.exe"
+      },
+      {
+        "from": "使用说明.txt",
+        "to": "../使用说明.txt"
+      }
+    ]
+  }
+}

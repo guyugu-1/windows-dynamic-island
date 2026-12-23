@@ -1,0 +1,39 @@
+# Node / Electron 依赖与构建产物
+node_modules/
+dist/
+bridge-dist/
+bridge-build/
+bridge-spec/
+*.spec
+*.asar
+
+# 绿色版运行数据（含用户设置、封面缓存，勿上传）
+userdata/
+__userdata_stale_*/
+cover-current.jpg
+
+# 本地排查 / 离屏测试产生的临时文件
+__*/
+__*.png
+__*.asar
+__*.js
+__*.css
+
+# 早期版本遗留、当前未被引用的文件
+/app.js
+/style.css
+/windows-bridge.ps1
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+
+# 大体积交付压缩包：请作为 GitHub Release 附件上传，不要提交进仓库
+*.zip
+*.7z
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

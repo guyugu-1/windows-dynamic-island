@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>灵动岛 · 预览模式</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    /* 预览模式专用: 模拟桌面背景 */
+    body {
+      background: radial-gradient(ellipse at 50% 0%, #2b3a5c 0%, #12162a 40%, #08090f 100%);
+    }
+    body::before {
+      content: ""; position: absolute; inset: 0;
+      background-image: radial-gradient(rgba(255,255,255,0.05) 1px, transparent 1px);
+      background-size: 22px 22px;
+    }
+    .preview-hint {
+      position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%);
+      color: rgba(255,255,255,0.35); font-size: 12px; text-align: center; line-height: 1.9;
+      background: rgba(0,0,0,0.25); padding: 14px 24px; border-radius: 12px;
+      border: 0.5px solid rgba(255,255,255,0.08);
+    }
+    .preview-hint b { color: rgba(255,255,255,0.65); }
+    #stage { width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <div class="island-aura" id="islandAura"></div>
+    <div id="island" class="island state-idle" data-state="idle">
+      <div class="view view-idle" data-view="idle">
+        <div class="idle-left"><span class="siri-orb"></span></div>
+        <div class="idle-center"><span id="idleTime" class="idle-time">9:41</span></div>
+        <div class="idle-right">
+          <svg viewBox="0 0 24 24" class="mini-icon"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10.5 10.5 0 0 1 14 0M8.5 15.5a6 6 0 0 1 7 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="19" r="1.4" fill="currentColor"/></svg>
+          <span class="battery"><span class="battery-level"></span></span>
+        </div>
+      </div>
+      <div class="view view-mini" data-view="mini">
+        <div class="mini-bars" id="miniBars">
+          <span class="mini-bar"></span><span class="mini-bar"></span><span class="mini-bar"></span><span class="mini-bar"></span>
+          <span class="mini-bar"></span><span class="mini-bar"></span><span class="mini-bar"></span><span class="mini-bar"></span>
+        </div>
+      </div>
+      <div class="view view-music" data-view="music">
+        <div class="music-cover-slot"></div>
+        <div class="music-body">
+          <div class="music-text">
+            <div class="music-title" id="musicTitle">未在播放</div>
+            <div class="music-artist" id="musicArtist">点击导入你的音乐</div>
+          </div>
+          <div class="music-progress">
+            <span class="time-cur" id="timeCur">0:00</span>
+            <div class="progress-track" id="progressTrack"><div class="progress-fill" id="progressFill"><span class="progress-knob"></span></div></div>
+            <span class="time-total" id="timeTotal">0:00</span>
+          </div>
+        </div>
+        <div class="music-controls">
+          <button class="ctrl-btn" id="btnPrev" title="上一首"><svg viewBox="0 0 24 24"><path d="M19 20 9 12l10-8v16ZM5 5v14" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
+          <button class="ctrl-btn play" id="btnPlay" title="播放/暂停"><svg viewBox="0 0 24 24" class="ico-play"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><svg viewBox="0 0 24 24" class="ico-pause"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg></button>
+          <button class="ctrl-btn" id="btnNext" title="下一首"><svg viewBox="0 0 24 24"><path d="M5 4l10 8-10 8V4ZM19 5v14" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
+        </div>
+      </div>
+      <div class="music-shared" id="musicShared">
+        <div class="shared-cover" id="sharedCover">
+          <svg viewBox="0 0 24 24" class="cover-note"><path d="M9 18V5l10-2v13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="18" r="3" fill="currentColor"/><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>
+        </div>
+        <div class="shared-lyric" id="sharedLyric">
+          <div class="lyric-window">
+            <div class="lyric-reel" id="lyricReel">
+              <span class="lyric-line"><span class="lyric-text"></span></span>
+              <span class="lyric-line"><span class="lyric-text"></span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="view view-notification" data-view="notification">
+        <div class="notif-icon" id="notifIcon"></div>
+        <div class="notif-main">
+          <div class="notif-head"><span class="notif-app" id="notifApp">通知</span><span class="notif-time" id="notifTime">现在</span></div>
+          <div class="notif-title" id="notifTitle">标题</div>
+          <div class="notif-body" id="notifBody">内容</div>
+        </div>
+        <button class="notif-close" id="notifClose" title="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        <div class="notif-progress" id="notifProgress"></div>
+      </div>
+      <div class="view view-call" data-view="call">
+        <div class="call-avatar" id="callAvatar"><svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" fill="currentColor"/></svg></div>
+        <div class="call-info"><div class="call-title" id="callName">来电</div><div class="call-sub" id="callSub">正在呼叫…</div></div>
+        <div class="call-actions">
+          <button class="call-btn decline" id="btnDecline" title="拒接"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+          <button class="call-btn accept" id="btnAccept" title="接听"><svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div>
+      </div>
+      <div class="view view-toast" data-view="toast"><span class="toast-icon" id="toastIcon">✓</span><span class="toast-text" id="toastText">已保存</span></div>
+      <div class="island-gloss">
+        <div class="beat-glow"></div>
+        <div class="glass-lens"></div>
+      </div>
+    </div>
+
+    <div id="testPanel" class="panel test-panel">
+      <div class="panel-title"><span>发送测试消息</span><button class="panel-close" id="btnCloseTest"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+      <div class="test-form">
+        <label>来源应用 <input id="tApp" value="微信" /></label>
+        <label>标题 <input id="tTitle" value="新消息" /></label>
+        <label>内容 <input id="tBody" value="晚上一起吃个饭？🍜" /></label>
+        <div class="test-row"><label>类型<select id="tType"><option value="normal">普通通知</option><option value="call">来电</option></select></label><label>时长(ms) <input id="tDuration" type="number" value="6000" /></label></div>
+        <button class="test-send" id="btnSendTest">发送到灵动岛</button>
+      </div>
+    </div>
+
+    <div class="preview-hint">
+      <b>预览模式</b> · 点击灵动岛展开 · 空格播放/暂停 · Esc 收起<br />
+      底部演示按钮可触发通知与来电效果（正式版通过 HTTP API 接收消息）
+    </div>
+  </div>
+
+  <!-- 预览演示控制条 -->
+  <div id="demoBar" style="position:absolute;bottom:104px;left:50%;transform:translateX(-50%);display:flex;gap:8px;z-index:200;flex-wrap:wrap;justify-content:center">
+    <button class="demo-btn" data-demo="music">▶ 音乐态</button>
+    <button class="demo-btn" data-demo="mini">🎧 迷你态</button>
+    <button class="demo-btn" data-demo="systemmusic">🎵 系统音乐</button>
+    <button class="demo-btn" data-demo="notify">🔔 通知</button>
+    <button class="demo-btn" data-demo="call">📞 来电</button>
+    <button class="demo-btn" data-demo="winnotify">⊞ Win通知</button>
+    <button class="demo-btn" data-demo="idle">⚪ 闲置</button>
+  </div>
+  <style>
+    .demo-btn{
+      background:linear-gradient(160deg,rgba(255,255,255,0.17),rgba(255,255,255,0.03));
+      color:#fff;border:0.5px solid rgba(255,255,255,0.18);border-radius:999px;
+      padding:8px 16px;font-size:12px;cursor:pointer;backdrop-filter:blur(12px) saturate(160%);
+      box-shadow:inset 0 1px 0 rgba(255,255,255,0.3),0 3px 10px rgba(0,0,0,0.3);
+      transition:background 0.2s,transform 0.15s;
+    }
+    .demo-btn:hover{background:linear-gradient(160deg,rgba(255,255,255,0.3),rgba(255,255,255,0.08));transform:translateY(-1px)}
+    .demo-btn:active{transform:scale(0.95)}
+  </style>
+
+  <!-- Mock Electron API, 必须在 app.js 之前 -->
+  <script>
+    (function () {
+      const listeners = [];
+      // 生成一段测试音(简单的和弦), 让预览能听到播放效果
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      let nodes = [];
+      function playTone(freq) {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine'; o.frequency.value = freq;
+        g.gain.setValueAtTime(0.0001, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + 0.05);
+        o.connect(g); g.connect(ctx.destination); o.start();
+        nodes.push({ o, g });
+      }
+      const mediaListeners = [];
+      const clickListeners = [];
+      const beatListeners = [];
+      window.islandAPI = {
+        drag: (x, y) => {},
+        getPosition: () => Promise.resolve([0, 0]),
+        setIgnoreMouse: () => {},
+        openMusicFiles: () => Promise.resolve([]),
+        openMusicFolder: () => Promise.resolve([]),
+        loadLyrics: (params) => Promise.resolve({ lrc: (window.__mockLrc || ''), path: '' }),
+        onMessage: (cb) => listeners.push(cb),
+        onSystemMedia: (cb) => mediaListeners.push(cb),
+        onAudioBeat: (cb) => beatListeners.push(cb),
+        onOutsideClick: (cb) => clickListeners.push(cb),
+        onAutoCollapseChange: () => {},
+        onHoverExpandChange: () => {},
+        mediaControl: (action) => { console.log('[preview] mediaControl:', action); },
+        reportRect: () => {},
+        reportMode: () => {},
+        quit: () => {},
+      };
+      window.__mockMedia = (evt) => mediaListeners.forEach((cb) => cb(evt));
+      window.__mockBeat = (v) => beatListeners.forEach((cb) => cb({ value: v }));
+      window.__mockClick = () => clickListeners.forEach((cb) => cb());
+      window.__mockEmit = (msg) => listeners.forEach((cb) => cb(msg));
+      window.__demoTone = playTone;
+    })();
+  </script>
+
+  <script src="app.js"></script>
+  <script>
+    function runDemo(demo) {
+      const api = window.__island;
+      clearInterval(window.__miniBeatTimer); // 切换演示时停掉迷你态律动
+      if (demo === 'music') {
+        document.getElementById('musicTitle').textContent = '晴天的旋律';
+        document.getElementById('musicArtist').textContent = '周杰伦 · 示例';
+        document.getElementById('island').classList.add('playing');
+        api.setState('music');
+      } else if (demo === 'mini') {
+        // 迷你态: 有系统音乐 + 播放中 + 圆封面 + 中间歌词, 用 mock 驱动律动条
+        window.__mockLrc = '[00:00.00]左手 - 冯提莫/小峰峰\n[01:08.00]你的小手冰冷\n[01:18.00]握在我手心里面真的好温暖呀\n[01:24.00]看着你的眼睛闪烁着星光';
+        window.__mockMedia({ type: 'media', playing: true, title: '左手', artist: '冯提莫/小峰峰', album: '左手',
+          cover: '', position: 78, duration: 202, source: 'QQMusic.exe', status: 'Playing' });
+        // 给共享封面一张示例图(用 SVG data URL 模拟专辑封面)
+        const demoCover = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6a88"/><stop offset="1" stop-color="#7b5cff"/></linearGradient></defs><rect width="200" height="200" fill="url(#g)"/><circle cx="100" cy="100" r="52" fill="none" stroke="#fff" stroke-opacity="0.5" stroke-width="6"/><circle cx="100" cy="100" r="14" fill="#fff" fill-opacity="0.75"/></svg>');
+        const sc = document.getElementById('sharedCover');
+        if (sc) { sc.innerHTML = '<img src="' + demoCover + '" alt="cover" />'; sc.classList.add('has-image'); }
+        api.setState('mini');
+        // 用 mock beat 推一段律动, 让竖条跳起来(预览用)
+        let bp = 0;
+        clearInterval(window.__miniBeatTimer);
+        window.__miniBeatTimer = setInterval(() => {
+          bp += 0.18;
+          window.__mockBeat(0.45 + Math.abs(Math.sin(bp)) * 0.5);
+        }, 60);
+      } else if (demo === 'systemmusic') {
+        window.__mockLrc = '[00:00.00]左手 - 冯提莫/小峰峰\n[00:08.00]你的小手冰冷\n[00:12.00]握在我手心里面\n[00:18.00]看着你的眼睛\n[00:24.00]闪烁着点点星光\n[01:18.00]左手边的约定\n[01:24.00]右手牵着的温柔\n[03:18.00]直到天长地久';
+        window.__mockMedia({ type: 'media', playing: true, title: '左手', artist: '冯提莫/小峰峰', album: '左手',
+          cover: '', position: 78, duration: 202, source: 'QQMusic.exe', status: 'Playing' });
+      } else if (demo === 'notify') {
+        window.__mockEmit({ app: '微信', title: '新消息', body: '晚上一起吃个饭？🍜', duration: 6000, type: 'normal' });
+      } else if (demo === 'winnotify') {
+        window.__mockEmit({ app: 'QQ', title: '张三', body: '晚上一起吃个饭？🍜', sender: '张三', duration: 6000, type: 'normal', source: 'windows' });
+      } else if (demo === 'call') {
+        window.__mockEmit({ app: '电话', title: '张三', body: '正在呼叫…', duration: 0, type: 'call' });
+      } else if (demo === 'idle') {
+        window.__mockMedia({ type: 'media', playing: false, title: '', status: 'Closed' });
+        document.getElementById('island').classList.remove('playing');
+        document.body.classList.remove('system-music-mode');
+        api.setState('idle');
+      }
+    }
+    document.querySelectorAll('.demo-btn').forEach((btn) => {
+      btn.addEventListener('click', () => runDemo(btn.dataset.demo));
+    });
+    // 支持 URL hash 自动进入状态, 如 preview.html#music
+    const hash = location.hash.replace('#', '');
+    if (hash) setTimeout(() => runDemo(hash), 200);
+  </script>
+</body>
+</html>

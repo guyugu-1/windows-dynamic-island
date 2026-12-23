@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>灵动岛 · 设置</title>
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <div class="settings-window">
+    <!-- 标题栏(可拖拽区域) -->
+    <header class="titlebar">
+      <div class="titlebar-left">
+        <span class="title-dot"></span>
+        <span class="title-text">灵动岛设置</span>
+      </div>
+      <div class="titlebar-actions">
+        <button class="win-btn" id="btnMin" title="最小化">
+          <svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <button class="win-btn close" id="btnClose" title="关闭">
+          <svg viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 液态玻璃导航栏(弹簧滑杆 + 鼠标跟随) -->
+    <nav id="nav" aria-label="设置分类">
+      <span class="nav-glider"></span>
+      <button class="nav-item active" data-page="general">
+        <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 4 3 9 8 9"/><circle cx="12" cy="12" r="3"/></svg>
+        <span>常规</span>
+      </button>
+      <button class="nav-item" data-page="appearance">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/></svg>
+        <span>外观</span>
+      </button>
+      <button class="nav-item" data-page="behavior">
+        <svg viewBox="0 0 24 24"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/><circle cx="12" cy="12" r="3"/></svg>
+        <span>交互</span>
+      </button>
+      <button class="nav-item" data-page="advanced">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="12" cy="12" r="3"/><path d="M12 6v3M12 15v3M6 12h3M15 12h3"/></svg>
+        <span>高级</span>
+      </button>
+    </nav>
+
+    <!-- 内容区 -->
+    <main class="content">
+      <!-- ============ 常规 ============ -->
+      <section class="page active" data-page="general">
+        <div class="group">
+          <div class="group-title">启动</div>
+          <div class="row">
+            <div class="row-info"><div class="row-label">开机自启</div><div class="row-desc">登录 Windows 后自动运行灵动岛（写入当前用户的启动项）</div></div>
+            <label class="switch"><input type="checkbox" id="autoLaunchSwitch" data-setting="features.autoLaunch"><span class="slider"></span></label>
+          </div>
+        </div>
+        <div class="group">
+          <div class="group-title">窗口</div>
+          <div class="row">
+            <div class="row-info"><div class="row-label">显示灵动岛</div><div class="row-desc">让灵动岛重新显示并聚焦</div></div>
+            <button class="action-btn" data-action="show">显示</button>
+          </div>
+          <div class="row">
+            <div class="row-info"><div class="row-label">归位到屏幕顶部中央</div><div class="row-desc">把灵动岛移回顶部正中</div></div>
+            <button class="action-btn" data-action="recenter">归位</button>
+          </div>
+          <div class="row">
+            <div class="row-info"><div class="row-label">固定位置</div><div class="row-desc">锁定位置并可鼠标穿透，点击直接落到下层应用</div></div>
+            <label class="switch"><input type="checkbox" data-setting="behavior.locked"><span class="slider"></span></label>
+          </div>
+          <div class="row sub-row">
+            <div class="row-info"><div class="row-label">穿透时悬停展开</div><div class="row-desc">固定穿透状态下，鼠标移到岛上仍可展开，展开后依旧穿透</div></div>
+            <label class="switch"><input type="checkbox" data-setting="behavior.lockHoverExpand"><span class="slider"></span></label>
+          </div>
+        </div>
+        <div class="group">
+          <div class="group-title">展开行为</div>
+          <div class="row">
+            <div class="row-info"><div class="row-label">悬停展开 / 移开收起</div><div class="row-desc">鼠标移到灵动岛上自动展开</div></div>
+            <label class="switch"><input type="checkbox" data-setting="features.hoverExpand"><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info"><div class="row-label">展开后自动收起</div><div class="row-desc">展开一段时间后自动缩回</div></div>
+            <label class="switch"><input type="checkbox" data-setting="features.autoCollapse"><span class="slider"></span></label>
+          </div>
+          <div class="row column">
+            <div class="row-info"><div class="row-label">自动收起时长</div><div class="row-desc"><span data-value-for="behavior.autoCollapseMs">3000</span> 毫秒</div></div>
+            <div class="range-wrap">
+              <input type="range" data-setting="behavior.autoCollapseMs" min="1000" max="10000" step="500">
+              <span class="range-badge" data-value-for="behavior.autoCollapseMs">3000</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 外观 ============ -->
+      <section class="page" data-page="appearance">
+        <div class="group">
+          <div class="group-title">光效</div>
+          <div class="row column">
+            <div class="row-info"><div class="row-label">光效强度</div><div class="row-desc">调整封面氛围光的亮度</div></div>
+            <div class="range-wrap">
+              <input type="range" data-setting="appearance.glowStrength" min="0" max="2" step="0.05">
+              <span class="range-badge" data-value-for="appearance.glowStrength">100%</span>
+            </div>
+          </div>
+          <div class="row column">
+            <div class="row-info"><div class="row-label">光效面积</div><div class="row-desc">调整光晕扩散的范围</div></div>
+            <div class="range-wrap">
+              <input type="range" data-setting="appearance.glowArea" min="0.4" max="2" step="0.05">
+              <span class="range-badge" data-value-for="appearance.glowArea">100%</span>
+            </div>
+          </div>
+        </div>
+        <div class="group">
+          <div class="group-title">主题色</div>
+          <div class="row">
+            <div class="row-info"><div class="row-label">强调色</div><div class="row-desc">自定义导航滑杆、开关、按钮的主题色</div></div>
+            <div class="color-picker">
+              <div class="color-presets">
+                <span class="color-dot" data-color="#0a84ff" style="background:#0a84ff" title="灵动蓝"></span>
+                <span class="color-dot" data-color="#ff375f" style="background:#ff375f" title="珊瑚红"></span>
+                <span class="color-dot" data-color="#30d158" style="background:#30d158" title="青草绿"></span>
+                <span class="color-dot" data-color="#bf5af2" style="background:#bf5af2" title="紫罗兰"></span>
+                <span class="color-dot" data-color="#ff9f0a" style="background:#ff9f0a" title="暖橙色"></span>
+              </div>
+              <input type="color" data-setting="appearance.themeColor" value="#0a84ff" title="自定义颜色">
+            </div>
+          </div>
+        </div>
+        <div class="group">
+          <div class="group-title">歌词</div>
+          <div class="row column">
+            <div class="row-info"><div class="row-label">长歌词显示方式</div><div class="row-desc">双行显示整句不切分；切分则按词逐段推进</div></div>
+            <div class="seg-control" role="radiogroup" aria-label="长歌词显示方式">
+              <label class="seg-item">
+                <input type="radio" name="lyricMode" value="wrap" data-setting="appearance.lyricMode">
+                <span class="seg-label">双行显示</span>
+              </label>
+              <label class="seg-item">
+                <input type="radio" name="lyricMode" value="split" data-setting="appearance.lyricMode">
+                <span class="seg-label">切分</span>
+              </label>
+            </div>
+          </div>
+        </div>
+        <div class="group">
+          <div class="group-title">动感</div>
+          <div class="row column">
+            <div class="row-info"><div class="row-label">导航栏 Q 弹程度</div><div class="row-desc">调节滑杆跟随鼠标的弹性形变</div></div>
+            <div class="range-wrap">
+              <input type="range" data-setting="appearance.bounce" min="0" max="100" step="1">
+              <span class="range-badge" data-value-for="appearance.bounce">65</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 交互 ============ -->
+      <section class="page" data-page="behavior">
+        <div class="group">
+          <div class="group-title">内容来源</div>
+          <div class="row">
+            <div class="row-info"><div class="row-label">系统音乐识别</div><div class="row-desc">读取正在播放的歌曲、封面与歌词</div></div>
+            <label class="switch"><input type="checkbox" data-setting="features.media"><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info"><div class="row-label">Windows 通知</div><div class="row-desc">把系统通知作为消息显示在灵动岛</div></div>
+            <label class="switch"><input type="checkbox" data-setting="features.notifications"><span class="slider"></span></label>
+          </div>
+        </div>
+        <div class="group">
+          <div class="group-title">交互方式</div>
+          <div class="row">
+            <div class="row-info"><div class="row-label">点击桌面收起</div><div class="row-desc">点击灵动岛以外区域时缩回</div></div>
+            <label class="switch"><input type="checkbox" data-setting="features.outsideClick"><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info"><div class="row-label">发送测试通知</div><div class="row-desc">发送一条示例消息预览效果</div></div>
+            <button class="action-btn" data-action="test">发送</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 高级 ============ -->
+      <section class="page" data-page="advanced">
+        <div class="group">
+          <div class="group-title">维护</div>
+          <div class="row">
+            <div class="row-info"><div class="row-label">重新加载灵动岛</div><div class="row-desc">重启界面以应用未生效的改动</div></div>
+            <button class="action-btn" data-action="reload">重载</button>
+          </div>
+          <div class="row">
+            <div class="row-info"><div class="row-label">开发者工具</div><div class="row-desc">打开灵动岛界面的调试面板</div></div>
+            <button class="action-btn" data-action="devtools">打开</button>
+          </div>
+          <div class="row">
+            <div class="row-info"><div class="row-label">恢复默认设置</div><div class="row-desc">把所有选项恢复到初始状态</div></div>
+            <button class="action-btn danger" data-action="reset">恢复默认</button>
+          </div>
+        </div>
+        <div class="group">
+          <div class="group-title">关于</div>
+          <div class="about-box">
+            <div class="about-logo"><span class="title-dot"></span></div>
+            <div>
+              <div class="about-name">灵动岛 · Dynamic Island</div>
+              <div class="about-ver">版本 1.0.0 · 绿色免安装版</div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info"><div class="row-label">退出灵动岛</div><div class="row-desc">完全关闭程序及后台服务</div></div>
+            <button class="action-btn danger" data-action="quit">退出</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div class="toast" id="toast"></div>
+
+    <!-- 开机自启警告确认弹窗 -->
+    <div class="modal-mask" id="autoLaunchModal" aria-hidden="true">
+      <div class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="alTitle">
+        <div class="modal-icon">
+          <svg viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3z"/><line x1="12" y1="9" x2="12" y2="14"/><circle cx="12" cy="17.5" r="0.6" fill="currentColor" stroke="none"/></svg>
+        </div>
+        <div class="modal-title" id="alTitle">开启开机自启？</div>
+        <div class="modal-desc">这会在<b>系统注册表中写入一条启动项</b>，让灵动岛在每次登录 Windows 时自动运行。它指向当前 exe 路径，与"绿色版不写注册表"的约定不同；若移动或删除程序，自启项可能失效或指向错误位置。</div>
+        <div class="modal-actions">
+          <button class="modal-btn ghost" id="alCancel">取消</button>
+          <button class="modal-btn primary" id="alConfirm">仍要开启</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="settings.js"></script>
+</body>
+</html>

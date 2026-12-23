@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>灵动岛 · Dynamic Island</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="lyric-wrap-mode">
+  <!-- 舞台: 覆盖整个透明窗口, 用于鼠标穿透检测 -->
+  <div id="stage">
+
+    <!-- 底部律动光晕: 位于岛体下方, JS 同步尺寸, --beat 驱动节拍 -->
+    <div class="island-aura" id="islandAura"></div>
+
+    <!-- ============ 灵动岛本体 ============ -->
+    <div id="island" class="island state-idle" data-state="idle">
+
+      <!-- ---------- 闲置态 ---------- -->
+      <div class="view view-idle" data-view="idle">
+        <div class="idle-center">
+          <span id="idleTime" class="idle-time">9:41</span>
+        </div>
+      </div>
+
+      <!-- ---------- 迷你音乐态(收缩: 中间歌词 + 右律动条; 封面由共享层提供) ---------- -->
+      <div class="view view-mini" data-view="mini">
+        <div class="mini-bars" id="miniBars">
+          <span class="mini-bar"></span><span class="mini-bar"></span><span class="mini-bar"></span><span class="mini-bar"></span>
+          <span class="mini-bar"></span><span class="mini-bar"></span><span class="mini-bar"></span><span class="mini-bar"></span>
+        </div>
+      </div>
+
+      <!-- ---------- 音乐态(展开; 封面与歌词由共享层提供) ---------- -->
+      <div class="view view-music" data-view="music">
+        <div class="music-cover-slot"></div>
+
+        <div class="music-body">
+          <div class="music-text">
+            <div class="music-source-badge" id="musicSourceBadge">系统媒体</div>
+            <div class="music-title" id="musicTitle">未在播放</div>
+            <div class="music-artist" id="musicArtist">未在播放</div>
+          </div>
+          <div class="music-progress">
+            <span class="time-cur" id="timeCur">0:00</span>
+            <div class="progress-track" id="progressTrack">
+              <div class="progress-fill" id="progressFill"><span class="progress-knob"></span></div>
+            </div>
+            <span class="time-total" id="timeTotal">0:00</span>
+          </div>
+        </div>
+
+        <div class="music-controls">
+          <button class="ctrl-btn" id="btnPrev" title="上一首">
+            <svg viewBox="0 0 24 24"><path d="M19 20 9 12l10-8v16ZM5 5v14" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          </button>
+          <button class="ctrl-btn play" id="btnPlay" title="播放/暂停">
+            <svg viewBox="0 0 24 24" class="ico-play"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+            <svg viewBox="0 0 24 24" class="ico-pause"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>
+          </button>
+          <button class="ctrl-btn" id="btnNext" title="下一首">
+            <svg viewBox="0 0 24 24"><path d="M5 4l10 8-10 8V4ZM19 5v14" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- ---------- 共享音乐层: 封面 + 歌词 ----------
+           迷你态与展开态共用同一组元素, 几何由 data-state 驱动平滑过渡,
+           实现"圆封面连续长大成大方块""歌词平滑位移+缩放"的丝滑衔接。 -->
+      <div class="music-shared" id="musicShared">
+        <div class="shared-cover" id="sharedCover">
+          <svg viewBox="0 0 24 24" class="cover-note"><path d="M9 18V5l10-2v13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="18" r="3" fill="currentColor"/><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>
+        </div>
+        <div class="shared-lyric" id="sharedLyric">
+          <div class="lyric-window">
+            <div class="lyric-reel" id="lyricReel">
+              <span class="lyric-line"><span class="lyric-text"></span></span>
+              <span class="lyric-line"><span class="lyric-text"></span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ---------- 通知态 ---------- -->
+      <div class="view view-notification" data-view="notification">
+        <div class="notif-icon" id="notifIcon"></div>
+        <div class="notif-main">
+          <div class="notif-head">
+            <span class="notif-app" id="notifApp">通知</span>
+            <span class="notif-time" id="notifTime">现在</span>
+          </div>
+          <div class="notif-title" id="notifTitle">标题</div>
+          <div class="notif-body" id="notifBody">内容</div>
+        </div>
+        <button class="notif-close" id="notifClose" title="关闭">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <div class="notif-progress" id="notifProgress"></div>
+      </div>
+
+      <!-- ---------- 来电态 ---------- -->
+      <div class="view view-call" data-view="call">
+        <div class="call-avatar" id="callAvatar">
+          <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" fill="currentColor"/></svg>
+        </div>
+        <div class="call-info">
+          <div class="call-title" id="callName">来电</div>
+          <div class="call-sub" id="callSub">正在呼叫…</div>
+        </div>
+        <div class="call-actions">
+          <button class="call-btn decline" id="btnDecline" title="拒接">
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+          </button>
+          <button class="call-btn accept" id="btnAccept" title="接听">
+            <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 提示态(轻提示) -->
+      <div class="view view-toast" data-view="toast">
+        <span class="toast-icon" id="toastIcon">✓</span>
+        <span class="toast-text" id="toastText">已保存</span>
+      </div>
+
+      <!-- 灵动岛高光 -->
+      <div class="island-gloss">
+        <div class="beat-glow"></div>
+        <!-- 水滴透镜: 背景锐化放大 + 边缘折射亮环, 模拟透过水滴看背景的隆起放大感 -->
+        <div class="glass-lens"></div>
+      </div>
+    </div>
+
+    <!-- ============ 测试消息面板 ============ -->
+    <div id="testPanel" class="panel test-panel">
+      <div class="panel-title">
+        <span>发送测试消息</span>
+        <button class="panel-close" id="btnCloseTest">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="test-form">
+        <label>来源应用 <input id="tApp" value="微信" /></label>
+        <label>标题 <input id="tTitle" value="新消息" /></label>
+        <label>内容 <input id="tBody" value="晚上一起吃个饭？🍜" /></label>
+        <div class="test-row">
+          <label>类型
+            <select id="tType">
+              <option value="normal">普通通知</option>
+              <option value="call">来电</option>
+            </select>
+          </label>
+          <label>时长(ms) <input id="tDuration" type="number" value="6000" /></label>
+        </div>
+        <button class="test-send" id="btnSendTest">发送到灵动岛</button>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

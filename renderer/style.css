@@ -1,0 +1,923 @@
+/* ============================================================
+   灵动岛 · Dynamic Island — 液态玻璃 (Liquid Glass) 视觉
+   半透明玻璃 + 背景折射模糊 + 多层内高光描边 + 流动光泽
+   ============================================================ */
+/* --glow: 光效强度倍率。缩小态(idle/mini)调低, 展开态(music/通知等)保持 1。
+   注册为 <number> 后可被 CSS transition 插值, 与尺寸动画同曲线同步, 衔接丝滑。 */
+@property --glow {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+/* --glow-intensity: 用户可调光效强度倍率(0~2), 由设置窗口注入。
+   --glow-scale: 用户可调光效面积倍率(0.4~2), 乘到所有光晕半径上。 */
+@property --glow-intensity {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+@property --glow-scale {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+:root {
+  --text: #ffffff;
+  --text-dim: rgba(235, 235, 245, 0.62);
+  --accent: #0a84ff;
+  /* 封面主色调(由 JS 从专辑封面提取), 用于灵动岛四周氛围光 */
+  --cover-rgb: 10, 132, 255;
+  --cover-color: rgb(10, 132, 255);
+  /* 律动强度 0~1: 由 JS 按播放状态生成节拍脉冲, 驱动底部光晕随节奏跳动 */
+  --beat: 0;
+
+  /* 液态玻璃材质 —— 更通透、更亮、带冷彩色散 */
+  --glass-fill: rgba(46, 50, 64, 0.40);          /* 玻璃本体底色(通透冷灰) */
+  --glass-tint: linear-gradient(155deg,
+      rgba(255,255,255,0.26) 0%,
+      rgba(196,214,255,0.10) 32%,
+      rgba(226,196,255,0.07) 58%,
+      rgba(255,214,232,0.06) 78%,
+      rgba(255,255,255,0.02) 100%);
+  --glass-stroke: rgba(255,255,255,0.34);        /* 玻璃折射描边 */
+  --glass-hi: rgba(255,255,255,0.62);            /* 顶部高光 */
+  --glass-lo: rgba(255,255,255,0.12);            /* 底部高光 */
+  --pill-fill: linear-gradient(160deg, rgba(255,255,255,0.24), rgba(255,255,255,0.06));
+  --pill-stroke: rgba(255,255,255,0.22);
+  --pill-hi: rgba(255,255,255,0.42);
+  /* 液态玻璃折射: 更强的饱和度 + 对比度 + 轻微提亮, 让透过玻璃的背景像被凸透镜
+     聚拢放大(清晰锐利而非模糊一片), 配合 island-glass-lens 的边缘折射高光形成水滴感。 */
+  --blur: blur(22px) saturate(230%) contrast(1.12) brightness(1.06);
+
+  --pill: rgba(255, 255, 255, 0.1);
+  /* Q弹缓动: 轻微回弹, 让展开/收起更俏皮 */
+  --ease: cubic-bezier(0.34, 1.42, 0.48, 1);
+  --spring: cubic-bezier(0.22, 1.55, 0.5, 1);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+#stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* ============ 灵动岛本体 · 液态玻璃 ============ */
+.island {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--glass-tint), var(--glass-fill);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border: 0.5px solid var(--glass-stroke);
+  border-radius: 60px;
+  overflow: hidden;
+  /* 外投影 + 上下左右内高光 = 玻璃厚度与折射 */
+  box-shadow:
+    0 18px 52px rgba(0, 0, 0, 0.5),
+    0 4px 14px rgba(0, 0, 0, 0.28),
+    0 0 0 0.5px rgba(255,255,255,0.10),
+    /* 封面主色调氛围光: 三层由内到外的柔光。
+       半径 = 基准 * --glow-scale(面积); alpha = 基准 * --glow(状态) * --glow-intensity(用户强度) */
+    0 0 calc(18px * var(--glow-scale)) rgba(var(--cover-rgb), calc(0.30 * var(--glow) * var(--glow-intensity))),
+    0 0 calc(38px * var(--glow-scale)) rgba(var(--cover-rgb), calc(0.16 * var(--glow) * var(--glow-intensity))),
+    0 0 calc(64px * var(--glow-scale)) rgba(var(--cover-rgb), calc(0.08 * var(--glow) * var(--glow-intensity))),
+    /* 底部主色光: 沉在岛下方, 随节拍由 --beat 增强, 再乘 --glow 与用户强度 */
+    0 10px calc(28px * var(--glow-scale)) rgba(var(--cover-rgb), calc((0.20 + var(--beat) * 0.22) * var(--glow) * var(--glow-intensity))),
+    0 22px calc(50px * var(--glow-scale)) rgba(var(--cover-rgb), calc((0.09 + var(--beat) * 0.13) * var(--glow) * var(--glow-intensity))),
+    inset 0 1.5px 0 var(--glass-hi),
+    inset 0 -1px 0 var(--glass-lo),
+    inset 2px 0 3px rgba(255,255,255,0.10),
+    inset -2px 0 3px rgba(255,255,255,0.10),
+    inset 0 12px 30px rgba(255,255,255,0.05);
+  --glow: 1; /* 默认展开态强度; 缩小态由 .state-idle/.state-mini 调低 */
+  /* 尺寸与光效强度同曲线过渡: 展开/收缩时氛围光平滑涨落; --beat 不参与, 仍即时跟手 */
+  transition: width 0.5s var(--ease), height 0.5s var(--ease), border-radius 0.5s var(--ease), --glow 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: grab;
+}
+.island.locked { cursor: default; } /* 固定模式: 不显示可拖拽光标 */
+.island:active { cursor: grabbing; }
+
+/* ============ 底部律动光晕 ============
+   位于灵动岛下方(先于 island 渲染, 处在其后)。
+   定位方式与岛体一致(left:50% + translateX(-50%)), 尺寸由同一组 .state-* 类驱动,
+   共用岛体的 transition 曲线 —— 展开/收缩完全同步, 无 JS 二次追帧延迟。
+   四周柔光(::before) + 底部强光(::after) 两层, 均由 --beat 驱动:
+   播放时随节拍呼吸跳动, 暂停时 --beat=0 归于静态柔光。 */
+.island-aura {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 196px;
+  height: 46px;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 0;
+  --glow: 1; /* 与岛体同步: 缩小态调低, 展开态恢复 */
+  /* 与 .island 完全相同的尺寸/光效过渡曲线, 保证展开/收缩同步 */
+  transition: width 0.5s var(--ease), height 0.5s var(--ease), border-radius 0.5s var(--ease), --glow 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* 四周柔光: 主色大范围模糊, 节拍强时更亮更散 */
+.island-aura::before {
+  content: "";
+  position: absolute;
+  inset: 6%;                 /* 内缩, 减小四周光晕的显示面积 */
+  border-radius: inherit;
+  background: rgba(var(--cover-rgb), 1);
+  filter: blur(calc((11px + var(--beat) * 7px) * var(--glow-scale)));
+  opacity: calc((0.13 + var(--beat) * 0.14) * var(--glow) * var(--glow-intensity));
+  transform: scale(calc(1.0 + var(--beat) * 0.03));
+  will-change: transform, opacity, filter;
+}
+/* 底部强光: 椭圆聚焦在底边并向下扩散, 是律动的主要视觉来源 */
+.island-aura::after {
+  content: "";
+  position: absolute;
+  left: 10%;                 /* 底部光横向收窄 */
+  right: 10%;
+  bottom: -2px;
+  height: 50%;               /* 底部光纵向收窄 */
+  border-radius: 50%;
+  background: radial-gradient(ellipse 50% 100% at 50% 100%,
+    rgba(var(--cover-rgb), 1) 0%,
+    rgba(var(--cover-rgb), 0.5) 40%,
+    transparent 72%);
+  filter: blur(calc((7px + var(--beat) * 6px) * var(--glow-scale)));
+  opacity: calc((0.26 + var(--beat) * 0.32) * var(--glow) * var(--glow-intensity));
+  transform-origin: 50% 100%;
+  transform: translateY(calc(1px + var(--beat) * 4px)) scaleY(calc(0.9 + var(--beat) * 0.35));
+  will-change: transform, opacity, filter;
+}
+
+/* ============ 液态玻璃高光层 ============
+   顶部弧形反光 + 多团柔和彩光在玻璃内部缓慢漂移呼吸。
+   不是硬边扫光条, 而是 Liquid Glass 那种光在玻璃里流动的质感。 */
+.island-gloss {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255,255,255,0.24) 0%, rgba(255,255,255,0) 42%);
+  pointer-events: none;
+  z-index: 50;
+  overflow: hidden;
+}
+/* 岛内底部律动光: 从底边向上泛起的主色辉光, 随节拍增强 */
+.beat-glow {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 58%;
+  border-radius: inherit;
+  background: radial-gradient(ellipse 75% 100% at 50% 100%,
+    rgba(var(--cover-rgb), 0.6) 0%,
+    rgba(var(--cover-rgb), 0.2) 45%,
+    transparent 72%);
+  filter: blur(calc(9px * var(--glow-scale)));
+  opacity: calc((0.07 + var(--beat) * 0.32) * var(--glow) * var(--glow-intensity));
+  pointer-events: none;
+  will-change: opacity;
+}
+/* ============ 水滴透镜放大效果 ============
+   透过水滴看背景时, 中心因凸透镜聚光显得更清晰锐利(轻微放大), 边缘一圈因全反射
+   形成明亮折射环。这里用两层实现: 一层 backdrop 锐化饱和(模拟放大清晰), 一层径向
+   亮环 + 内阴影(模拟水滴隆起的边缘折射), 叠加在玻璃上形成 Liquid Glass 水滴质感。 */
+.glass-lens {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  /* 中心区域几乎不模糊、高饱和对比 => 背景像被透镜聚拢放大; 边缘用 mask 淡出 */
+  -webkit-backdrop-filter: blur(0.5px) saturate(150%) contrast(1.18) brightness(1.04);
+  backdrop-filter: blur(0.5px) saturate(150%) contrast(1.18) brightness(1.04);
+  -webkit-mask-image: radial-gradient(ellipse 82% 78% at 50% 42%, #000 0%, #000 52%, transparent 85%);
+  mask-image: radial-gradient(ellipse 82% 78% at 50% 42%, #000 0%, #000 52%, transparent 85%);
+  z-index: 1;
+}
+/* 水滴边缘折射环: 顶部/两侧亮, 底部暗, 配合内阴影形成隆起的水滴立体感 */
+.glass-lens::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(ellipse 96% 120% at 50% 8%, rgba(255,255,255,0.20) 0%, transparent 26%),
+    radial-gradient(ellipse 60% 100% at 8% 50%, rgba(255,255,255,0.10) 0%, transparent 30%),
+    radial-gradient(ellipse 60% 100% at 92% 50%, rgba(200,220,255,0.10) 0%, transparent 30%);
+  box-shadow:
+    inset 0 2px 2px rgba(255,255,255,0.30),
+    inset 3px 0 4px rgba(255,255,255,0.14),
+    inset -3px 0 4px rgba(190,215,255,0.14),
+    inset 0 -3px 6px rgba(0,0,0,0.16);
+}
+
+/* 柔光团: 大范围模糊径向渐变, 从中心向四周扩散, 边缘完全透明 */
+.island-gloss::before {
+  content: "";
+  position: absolute;
+  width: 70%; height: 180%;
+  top: -40%; left: -15%;
+  background: radial-gradient(ellipse at center,
+    rgba(255,255,255,0.30) 0%,
+    rgba(180,214,255,0.17) 32%,
+    rgba(255,190,230,0.10) 55%,
+    transparent 72%);
+  filter: blur(10px);
+  animation: glassFlow1 8s ease-in-out infinite;
+}
+.island-gloss::after {
+  content: "";
+  position: absolute;
+  width: 60%; height: 170%;
+  top: -35%; right: -12%;
+  background: radial-gradient(ellipse at center,
+    rgba(255,255,255,0.26) 0%,
+    rgba(210,186,255,0.15) 38%,
+    rgba(255,222,190,0.08) 58%,
+    transparent 74%);
+  filter: blur(12px);
+  animation: glassFlow2 11s ease-in-out infinite;
+}
+/* 柔光缓慢漂移 + 呼吸, 两团错峰移动, 光感流动但不刺眼 */
+@keyframes glassFlow1 {
+  0%, 100% { transform: translate(0%, 0%) scale(1);    opacity: 0.55; }
+  33%      { transform: translate(60%, 6%) scale(1.15); opacity: 0.85; }
+  66%      { transform: translate(28%, -4%) scale(0.95); opacity: 0.7; }
+}
+@keyframes glassFlow2 {
+  0%, 100% { transform: translate(0%, 0%) scale(1.05); opacity: 0.7; }
+  40%      { transform: translate(-55%, 5%) scale(0.9); opacity: 0.5; }
+  70%      { transform: translate(-22%, -3%) scale(1.12); opacity: 0.8; }
+}
+
+/* ---------- 各状态尺寸 ---------- */
+.island.state-idle         { width: 108px; height: 46px; }  /* 闲置态只显示时间 */
+.island.state-mini         { width: 300px; height: 50px; }  /* 迷你音乐: 圆封面 + 中间歌词 + 右律动条 */
+.island.state-music        { width: 720px; height: 168px; border-radius: 34px; }
+.island.state-notification { width: 470px; height: 104px; border-radius: 30px; }
+.island.state-call         { width: 420px; height: 112px; border-radius: 32px; }
+.island.state-toast        { width: 220px; height: 52px; border-radius: 30px; }
+/* 底部光晕与岛体共用状态尺寸, 同一条 transition 同步展开/收缩, 消除追帧延迟 */
+.island-aura.state-idle         { width: 108px; height: 46px; border-radius: 999px; }
+.island-aura.state-mini         { width: 300px; height: 50px; border-radius: 999px; }
+.island-aura.state-music        { width: 720px; height: 168px; border-radius: 34px; }
+.island-aura.state-notification { width: 470px; height: 104px; border-radius: 30px; }
+.island-aura.state-call         { width: 420px; height: 112px; border-radius: 32px; }
+.island-aura.state-toast        { width: 220px; height: 52px; border-radius: 30px; }
+/* 缩小态(idle/mini)光效减半, 展开态(music/通知/来电/toast)保持原强度。
+   每个状态都显式声明 --glow(不依赖基础规则回落), 浏览器才会对自定义属性做 transition 插值。
+   过渡曲线用不回弹的平滑缓出, 避免光效在衔接瞬间过冲闪亮。 */
+.island.state-idle, .island.state-mini,
+.island-aura.state-idle, .island-aura.state-mini { --glow: 0.42; }
+.island.state-music, .island.state-notification, .island.state-call, .island.state-toast,
+.island-aura.state-music, .island-aura.state-notification, .island-aura.state-call, .island-aura.state-toast { --glow: 1; }
+
+/* ============ 视图切换 ============ */
+.view {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.94);
+  transition: opacity 0.3s ease, transform 0.5s var(--spring), visibility 0.3s;
+  pointer-events: none;
+}
+.island[data-state="idle"]         .view-idle,
+.island[data-state="mini"]         .view-mini,
+.island[data-state="music"]        .view-music,
+.island[data-state="notification"] .view-notification,
+.island[data-state="call"]         .view-call,
+.island[data-state="toast"]        .view-toast {
+  opacity: 1;
+  visibility: visible;
+  transform: scale(1);
+  pointer-events: auto;
+}
+
+/* ============ 闲置态 ============ */
+.view-idle {
+  display: flex;
+  align-items: center;
+  justify-content: center; /* 闲置态只显示时间, 居中 */
+  padding: 0;
+}
+.idle-left, .idle-right { display: flex; align-items: center; gap: 6px; width: 60px; }
+.idle-right { justify-content: flex-end; }
+.idle-center { flex: 1; text-align: center; }
+.idle-time {
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  font-variant-numeric: tabular-nums;
+}
+.siri-orb {
+  width: 15px; height: 15px; border-radius: 50%;
+  background: conic-gradient(from 0deg, #ff375f, #ff9f0a, #32d74b, #0a84ff, #bf5af2, #ff375f);
+  animation: orbSpin 4s linear infinite;
+  box-shadow: 0 0 8px rgba(191, 90, 242, 0.5);
+}
+@keyframes orbSpin { to { transform: rotate(360deg); } }
+.mini-icon { width: 16px; height: 16px; color: #d8d8dc; }
+.battery {
+  width: 22px; height: 11px;
+  border: 1.2px solid #8e8e93;
+  border-radius: 3px;
+  position: relative;
+  padding: 1.5px;
+}
+.battery::after {
+  content: ""; position: absolute; right: -3px; top: 3px;
+  width: 2px; height: 4px; border-radius: 0 2px 2px 0; background: #8e8e93;
+}
+.battery-level { display: block; height: 100%; width: 72%; background: #4cd964; border-radius: 1px; }
+
+/* ============ 迷你音乐态 (中间歌词 + 右律动条; 封面由共享层提供) ============ */
+.view-mini {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 14px 0 0;
+}
+/* 律动条: 8 根细胶囊竖条, 密集靠右; 高度由 --beat 驱动, 每根错峰形成波浪 */
+.mini-bars {
+  margin-left: auto;                 /* 推到右侧, 为中间歌词留出空间 */
+  display: flex; align-items: center; justify-content: flex-end;
+  gap: 3px; height: 30px;
+  width: 64px; flex: 0 0 64px;
+}
+.mini-bar {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 3px;
+  min-height: 3px;
+  /* 高度完全由 --beat 驱动; 暂停时 --beat 平滑衰减 -> 高度平滑收缩, 不再瞬间压平。
+     注意: 这里不能对 height 加 transition, 否则播放时每帧 beat 更新会被 transition 拖慢失真。 */
+  height: calc(3px + var(--beat) * 30px * var(--bar-mul, 1));
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255,255,255,0.95), rgba(var(--cover-rgb), 0.95));
+  box-shadow: 0 0 6px rgba(var(--cover-rgb), calc(0.3 + var(--beat) * 0.55));
+  transform-origin: 50% 50%;
+  will-change: height, transform;
+}
+.island.playing .mini-bar {
+  animation: miniWiggle var(--wiggle-dur, 0.5s) ease-in-out var(--wiggle-delay, 0s) infinite alternate;
+}
+@keyframes miniWiggle {
+  0%   { transform: scaleY(0.45); }
+  100% { transform: scaleY(1);    }
+}
+/* 暂停时只停掉错峰摆动动画, 颜色/阴影交给 --beat 衰减自然过渡;
+   transform 用 transition 平滑回正, 避免 animation 停止瞬间 scaleY 跳变。 */
+.island:not(.playing) .mini-bar {
+  transform: scaleY(1);
+  transition: transform 0.35s ease, background 0.35s ease, box-shadow 0.35s ease;
+}
+/* 8 根错峰幅度(中间高两边低) + 错峰相位: 形成快速流动的声波 */
+.mini-bar:nth-child(1) { --bar-mul: 0.5;  --wiggle-dur: 0.5s;  --wiggle-delay: -0.05s; }
+.mini-bar:nth-child(2) { --bar-mul: 0.7;  --wiggle-dur: 0.44s; --wiggle-delay: -0.15s; }
+.mini-bar:nth-child(3) { --bar-mul: 0.9;  --wiggle-dur: 0.48s; --wiggle-delay: -0.25s; }
+.mini-bar:nth-child(4) { --bar-mul: 1;    --wiggle-dur: 0.4s;  --wiggle-delay: -0.1s;  }
+.mini-bar:nth-child(5) { --bar-mul: 1;    --wiggle-dur: 0.52s; --wiggle-delay: -0.3s;  }
+.mini-bar:nth-child(6) { --bar-mul: 0.85; --wiggle-dur: 0.42s; --wiggle-delay: -0.2s;  }
+.mini-bar:nth-child(7) { --bar-mul: 0.68; --wiggle-dur: 0.5s;  --wiggle-delay: -0.08s; }
+.mini-bar:nth-child(8) { --bar-mul: 0.48; --wiggle-dur: 0.46s; --wiggle-delay: -0.35s; }
+
+/* ============ 音乐态 ============ */
+.view-music {
+  display: grid;
+  grid-template-columns: 128px 1fr 208px;
+  grid-template-rows: 1fr;
+  column-gap: 18px;
+  padding: 20px 26px 16px 20px;
+  align-items: center;
+}
+
+/* 展开态封面占位(真实封面由共享层渲染) */
+.music-cover-slot { grid-row: 1; align-self: center; width: 128px; height: 128px; }
+
+/* ============ 共享音乐层 (封面 + 歌词) ============
+   迷你态与展开态共用同一组元素, 几何由 data-state 驱动。
+   同一元素连续变形 => 真正的丝滑过渡, 不是两套元素交叉淡入。 */
+.music-shared {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.28s ease, visibility 0.28s;
+}
+.island[data-state="mini"] .music-shared,
+.island[data-state="music"] .music-shared {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* 封面: 迷你=34圆, 展开=128圆角方块, 一个元素连续变形 */
+.shared-cover {
+  position: absolute;
+  left: 8px; top: 8px;
+  width: 34px; height: 34px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: linear-gradient(145deg, rgba(255,255,255,0.12), rgba(0,0,0,0.3)),
+              linear-gradient(145deg, #3a3a3c, #1c1c1e);
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 2px 8px rgba(0,0,0,0.45);
+  transition: left 0.5s var(--ease), top 0.5s var(--ease),
+              width 0.5s var(--ease), height 0.5s var(--ease),
+              border-radius 0.5s var(--ease), box-shadow 0.5s ease;
+}
+.island[data-state="music"] .shared-cover {
+  left: 20px; top: 20px;
+  width: 128px; height: 128px;
+  border-radius: 50%;  /* 展开态也保持圆形黑胶 */
+}
+/* 黑胶式旋转: 由 JS 统一驱动角度(见 app.js beatFrame), 固定转速, 缩放过渡不重置相位 */
+.shared-cover img {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+  border-radius: inherit;
+  will-change: transform;
+}
+.shared-cover.has-image {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.28),
+              0 0 0 1.5px rgba(var(--cover-rgb), 0.6),
+              0 0 14px rgba(var(--cover-rgb), 0.5);
+}
+.island[data-state="music"] .shared-cover.has-image {
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.28),
+    0 0 0 1px rgba(var(--cover-rgb), 0.55),
+    0 6px 26px rgba(var(--cover-rgb), 0.42),
+    0 8px 24px rgba(0,0,0,0.5);
+}
+.shared-cover .cover-note {
+  width: 18px; height: 18px; color: rgba(255,255,255,0.34);
+  transition: width 0.5s var(--ease), height 0.5s var(--ease);
+}
+.island[data-state="music"] .shared-cover .cover-note { width: 52px; height: 52px; }
+
+/* 歌词: 迷你=封面右侧小字, 展开=标题下方; 同一元素几何+字号连续过渡 */
+.shared-lyric {
+  --lyric-w: 168px;
+  position: absolute;
+  left: 50px; top: 12px;
+  width: var(--lyric-w); height: 26px;
+  font-size: 12px; color: #e8e8ee;
+  opacity: 0;
+  overflow: hidden;
+  transition: left 0.5s var(--ease), top 0.5s var(--ease),
+              width 0.5s var(--ease), height 0.5s var(--ease),
+              font-size 0.5s var(--ease), opacity 0.3s ease;
+}
+/* 展开态: 整句歌词放大加宽, 显示更多字数; 位于控制按钮下方, 不与控件重叠 */
+.island[data-state="music"] .shared-lyric {
+  --lyric-w: 312px; /* 收窄到控件左侧, 长歌词换行也不压住播放按钮 */
+  left: 166px; top: 91px;
+  height: 26px; font-size: 18px;
+}
+.shared-lyric.has-lyric { opacity: 1; }
+.lyric-window { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.lyric-reel { position: absolute; inset: 0; }
+.lyric-line {
+  position: absolute;
+  left: 0; top: 0;
+  width: 100%; height: 100%;
+  display: flex; align-items: center;
+  white-space: nowrap;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+/* 换句: 旧句上滑淡出, 新句从下滑入 */
+.lyric-line.slide-in  { animation: lyricSlideIn  0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.lyric-line.slide-out { animation: lyricSlideOut 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+@keyframes lyricSlideIn {
+  from { transform: translateY(105%); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}
+@keyframes lyricSlideOut {
+  from { transform: translateY(0);     opacity: 1; }
+  to   { transform: translateY(-105%); opacity: 0; }
+}
+/* 歌词分段: 静态显示, 不再滚动; 超长段降级为省略号(split 模式 JS 已按词切成短段) */
+.lyric-line .lyric-text {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ===== 双行显示模式(wrap): 整句歌词最多折成两行, 不再切分循环 ===== */
+/* 迷你态: 歌词区加高到容纳两行小字, 仍与圆封面/律动条同一行 */
+body.lyric-wrap-mode .shared-lyric { height: 32px; }
+body.lyric-wrap-mode .island[data-state="music"] .shared-lyric {
+  top: 87px;                 /* 上移到歌手与进度条之间的空档, 避免压住进度/时间 */
+  height: 46px;              /* 展开态两行 18px 字 */
+}
+/* 文本允许折行, 最多两行, 超出省略 */
+body.lyric-wrap-mode .lyric-line .lyric-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  line-height: 1.22;
+  word-break: break-word;
+  text-align: left;
+}
+/* 双行时旧句上滑/新句上滑保持, 但位移按两倍行高, 衔接不重叠 */
+body.lyric-wrap-mode .lyric-line { align-items: center; }
+
+/* 歌曲信息 + 进度 */
+.music-body { grid-column: 2; grid-row: 1; align-self: end; min-width: 0; }
+.music-text { min-width: 0; }
+/* 系统媒体标识: 仅系统音乐模式下显示 */
+.music-source-badge {
+  display: none;
+  color: #0a84ff; font-size: 10px; font-weight: 700;
+  letter-spacing: 0.6px; text-transform: uppercase;
+  margin-bottom: 1px;
+}
+body.system-music-mode .music-source-badge { display: block; }
+.music-title {
+  color: #fff; font-size: 16px; font-weight: 650;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  letter-spacing: 0.2px;
+}
+.music-artist {
+  color: var(--text-dim); font-size: 13px; margin-top: 3px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* 展开态为共享歌词层预留空间, 使歌词落在歌手与进度条之间 */
+.island[data-state="music"] .music-text { padding-bottom: 40px; }
+.music-progress { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.time-cur, .time-total { color: var(--text-dim); font-size: 11px; font-variant-numeric: tabular-nums; width: 32px; }
+.time-total { text-align: right; }
+.progress-track {
+  flex: 1; height: 5px; border-radius: 3px;
+  background: rgba(255,255,255,0.14);
+  box-shadow: inset 0 1px 2px rgba(0,0,0,0.35);
+  position: relative; cursor: pointer;
+}
+.progress-fill {
+  height: 100%; width: 0%;
+  background: linear-gradient(90deg, var(--cover-color), rgba(var(--cover-rgb), 0.65));
+  border-radius: 3px;
+  position: relative;
+  box-shadow: 0 0 8px rgba(var(--cover-rgb), 0.6);
+}
+.progress-knob {
+  position: absolute; right: -6px; top: 50%;
+  width: 12px; height: 12px; border-radius: 50%;
+  background: #fff; transform: translateY(-50%) scale(0);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+  transition: transform 0.2s ease;
+}
+.progress-track:hover .progress-knob { transform: translateY(-50%) scale(1); }
+
+/* 控制按钮 · 圆形液态玻璃 */
+.music-controls {
+  grid-column: 3; grid-row: 1;
+  display: flex; align-items: center; justify-content: flex-end; gap: 10px;
+}
+.ctrl-btn {
+  width: 40px; height: 40px; border-radius: 50%;
+  border: 0.5px solid var(--pill-stroke);
+  background: var(--pill-fill);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; position: relative;
+  box-shadow: inset 0 1px 0 var(--pill-hi), inset 0 -1px 0 rgba(0,0,0,0.22), 0 3px 10px rgba(0,0,0,0.28);
+  transition: background 0.2s ease, transform 0.4s var(--spring), box-shadow 0.2s ease;
+}
+.ctrl-btn:hover {
+  background: linear-gradient(160deg, rgba(255,255,255,0.30), rgba(255,255,255,0.08));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.5), inset 0 -1px 0 rgba(0,0,0,0.2), 0 4px 14px rgba(0,0,0,0.35);
+}
+.ctrl-btn:active { transform: scale(0.9); }
+.ctrl-btn svg { width: 20px; height: 20px; }
+.ctrl-btn.small { width: 34px; height: 34px; }
+.ctrl-btn.small svg { width: 17px; height: 17px; }
+.ctrl-btn.play {
+  width: 52px; height: 52px;
+  background: linear-gradient(150deg, rgba(255,255,255,0.30), rgba(255,255,255,0.06));
+  border-color: rgba(255,255,255,0.28);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.55), inset 0 -2px 6px rgba(0,0,0,0.28), 0 6px 18px rgba(0,0,0,0.4), 0 0 0 0.5px rgba(255,255,255,0.12);
+}
+.ctrl-btn.play:hover { background: linear-gradient(150deg, rgba(255,255,255,0.42), rgba(255,255,255,0.12)); }
+.ctrl-btn.play svg { width: 25px; height: 25px; }
+.ctrl-btn .ico-pause { display: none; }
+.island.playing .ctrl-btn.play .ico-play { display: none; }
+.island.playing .ctrl-btn.play .ico-pause { display: block; }
+/* 随机/循环 激活态 */
+.ctrl-btn.active { color: var(--accent); }
+.repeat-one {
+  position: absolute; font-size: 9px; font-weight: 700;
+  right: 2px; bottom: 2px; color: var(--accent); display: none;
+}
+.ctrl-btn.repeat-one-on .repeat-one { display: block; }
+
+/* 底部: 音量 + 操作 */
+.music-footer {
+  grid-column: 2 / 4; grid-row: 2;
+  display: flex; align-items: center; justify-content: space-between;
+  margin-top: 4px;
+}
+.volume { display: flex; align-items: center; gap: 8px; }
+.vol-icon { width: 16px; height: 16px; color: #8e8e93; }
+.volume input[type="range"] {
+  width: 110px; height: 3px; -webkit-appearance: none; appearance: none;
+  background: rgba(255,255,255,0.16); border-radius: 2px; outline: none; cursor: pointer;
+}
+.volume input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%;
+  background: #fff; cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.8), 0 1px 3px rgba(0,0,0,0.4);
+}
+.music-actions { display: flex; gap: 6px; }
+/* 胶囊形液态玻璃小按钮 */
+.mini-action {
+  height: 30px; padding: 0 12px; border-radius: 999px;
+  border: 0.5px solid var(--pill-stroke);
+  background: var(--pill-fill);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #c8c8cc;
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+  box-shadow: inset 0 1px 0 var(--pill-hi), inset 0 -1px 0 rgba(0,0,0,0.2), 0 2px 8px rgba(0,0,0,0.25);
+  transition: background 0.2s ease, color 0.2s ease, transform 0.4s var(--spring);
+}
+.mini-action:hover { background: linear-gradient(160deg, rgba(255,255,255,0.28), rgba(255,255,255,0.08)); color: #fff; }
+.mini-action:active { transform: scale(0.94); }
+.mini-action svg { width: 16px; height: 16px; }
+
+/* 波形动画 */
+.waveform {
+  position: absolute; left: 26px; bottom: 14px;
+  display: flex; align-items: flex-end; gap: 2px; height: 12px;
+  opacity: 0; transition: opacity 0.3s ease;
+}
+.view-music .waveform { display: none; }
+.island.playing .waveform { opacity: 0.7; }
+.waveform span {
+  width: 2px; height: 4px; border-radius: 2px;
+  background: linear-gradient(180deg, #5e5cea, #0a84ff);
+  animation: wave 1s ease-in-out infinite;
+}
+.island.playing .waveform span { animation-play-state: running; }
+@keyframes wave { 0%,100% { height: 3px } 50% { height: 12px } }
+
+/* ============ 通知态 ============ */
+.view-notification {
+  display: flex; align-items: center; gap: 14px;
+  padding: 0 20px;
+  overflow: hidden;
+}
+.notif-icon {
+  width: 58px; height: 58px; border-radius: 15px; flex-shrink: 0;
+  background: linear-gradient(145deg, rgba(255,255,255,0.12), rgba(0,0,0,0.25)), linear-gradient(145deg, #3a3a3c, #1c1c1e);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 28px; color: #fff; overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 4px 12px rgba(0,0,0,0.35);
+}
+.notif-icon img { width: 100%; height: 100%; object-fit: cover; }
+.notif-main { flex: 1; min-width: 0; }
+.notif-head { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+.notif-app { color: var(--text-dim); font-size: 12px; font-weight: 600; }
+.notif-time { color: #6e6e73; font-size: 11px; }
+.notif-title {
+  color: #fff; font-size: 16px; font-weight: 650;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.notif-body {
+  color: #c8c8cc; font-size: 13px; margin-top: 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* 圆形玻璃关闭按钮 */
+.notif-close {
+  width: 28px; height: 28px; border-radius: 50%;
+  border: 0.5px solid var(--pill-stroke);
+  background: var(--pill-fill);
+  color: #c8c8cc; cursor: pointer; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: inset 0 1px 0 var(--pill-hi), 0 2px 8px rgba(0,0,0,0.25);
+  transition: background 0.2s, color 0.2s, transform 0.15s;
+}
+.notif-close:hover { background: linear-gradient(160deg, rgba(255,255,255,0.3), rgba(255,255,255,0.08)); color: #fff; }
+.notif-close:active { transform: scale(0.9); }
+.notif-close svg { width: 14px; height: 14px; }
+.notif-progress {
+  position: absolute; left: 0; bottom: 0; height: 2px; width: 100%;
+  background: var(--accent);
+  box-shadow: 0 0 8px rgba(10,132,255,0.7);
+  transform-origin: left center;
+  transform: scaleX(1);
+}
+
+/* ============ 来电态 ============ */
+.view-call {
+  display: flex; align-items: center; gap: 14px;
+  padding: 0 22px;
+  animation: callRise 0.5s var(--ease);
+}
+@keyframes callRise { from { transform: translateY(20px) scale(0.92); opacity: 0 } 70% { transform: translateY(-2px) scale(1.02) } }
+.call-avatar {
+  width: 62px; height: 62px; border-radius: 50%; flex-shrink: 0;
+  background: linear-gradient(145deg, rgba(255,255,255,0.12), rgba(0,0,0,0.25)), linear-gradient(145deg, #4a4a4c, #2a2a2c);
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 4px 12px rgba(0,0,0,0.35);
+}
+.call-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.call-avatar svg { width: 34px; height: 34px; }
+.call-info { flex: 1; min-width: 0; }
+.call-title { color: #fff; font-size: 19px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.call-sub { color: #30d158; font-size: 13px; margin-top: 3px; }
+.call-actions { display: flex; gap: 12px; }
+/* 圆形玻璃来电按钮 */
+.call-btn {
+  width: 46px; height: 46px; border-radius: 50%; border: 0.5px solid rgba(255,255,255,0.24);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; color: #fff;
+  transition: transform 0.4s var(--spring), filter 0.2s ease, box-shadow 0.2s ease;
+}
+.call-btn:hover { transform: scale(1.08); filter: brightness(1.1); }
+.call-btn:active { transform: scale(0.92); }
+.call-btn svg { width: 22px; height: 22px; }
+.call-btn.decline {
+  background: linear-gradient(150deg, rgba(255,69,58,0.85), rgba(255,69,58,0.55));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.4), 0 4px 14px rgba(255,69,58,0.35);
+}
+.call-btn.accept {
+  background: linear-gradient(150deg, rgba(48,209,88,0.85), rgba(48,209,88,0.55));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.4), 0 4px 14px rgba(48,209,88,0.35);
+}
+
+/* ============ 轻提示态 ============ */
+.view-toast { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.toast-icon {
+  width: 26px; height: 26px; border-radius: 50%;
+  background: linear-gradient(150deg, rgba(48,209,88,0.9), rgba(48,209,88,0.6));
+  color: #fff; font-size: 15px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.4), 0 2px 8px rgba(48,209,88,0.35);
+}
+.toast-text { color: #fff; font-size: 15px; font-weight: 550; }
+
+/* ============ 面板(播放列表 / 测试) · 液态玻璃 ============ */
+.panel {
+  position: absolute;
+  top: 190px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-10px) scale(0.96);
+  width: 460px;
+  max-height: 340px;
+  background: var(--glass-tint), rgba(28, 28, 34, 0.62);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border: 0.5px solid var(--glass-stroke);
+  border-radius: 22px;
+  box-shadow:
+    0 24px 70px rgba(0,0,0,0.6),
+    inset 0 1px 0 var(--glass-hi),
+    inset 0 -1px 0 var(--glass-lo),
+    inset 1px 0 0 rgba(255,255,255,0.10),
+    inset -1px 0 0 rgba(255,255,255,0.10);
+  color: #fff;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s ease, transform 0.35s var(--ease), visibility 0.3s;
+  overflow: hidden;
+  z-index: 100;
+}
+.panel.open {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0) scale(1);
+}
+.panel-title {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 18px;
+  font-size: 14px; font-weight: 650;
+  border-bottom: 0.5px solid rgba(255,255,255,0.10);
+}
+.panel-title em { color: var(--text-dim); font-style: normal; font-weight: 400; }
+/* 圆形玻璃面板关闭按钮 */
+.panel-close {
+  width: 28px; height: 28px; border-radius: 50%;
+  border: 0.5px solid var(--pill-stroke);
+  background: var(--pill-fill);
+  color: #c8c8cc; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: inset 0 1px 0 var(--pill-hi), 0 2px 8px rgba(0,0,0,0.25);
+  transition: background 0.2s, color 0.2s;
+}
+.panel-close:hover { background: linear-gradient(160deg, rgba(255,255,255,0.3), rgba(255,255,255,0.08)); color: #fff; }
+.panel-close svg { width: 14px; height: 14px; }
+
+/* 播放列表 */
+.playlist-items { max-height: 210px; overflow-y: auto; padding: 6px 0; }
+.playlist-items::-webkit-scrollbar { width: 6px; }
+.playlist-items::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 3px; }
+.pl-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 9px 18px; cursor: pointer;
+  transition: background 0.15s ease;
+}
+.pl-item:hover { background: rgba(255,255,255,0.06); }
+.pl-item.active { background: rgba(10,132,255,0.18); }
+.pl-index { width: 18px; color: var(--text-dim); font-size: 12px; text-align: center; }
+.pl-item.active .pl-index { color: var(--accent); }
+.pl-info { flex: 1; min-width: 0; }
+.pl-name { font-size: 13px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-artist { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+.pl-remove { opacity: 0; color: #888; font-size: 16px; padding: 0 4px; }
+.pl-item:hover .pl-remove { opacity: 1; }
+.pl-remove:hover { color: #ff453a; }
+.pl-empty { padding: 30px; text-align: center; color: var(--text-dim); font-size: 13px; }
+.panel-actions {
+  display: flex; gap: 8px; padding: 12px 18px;
+  border-top: 0.5px solid rgba(255,255,255,0.10);
+}
+/* 胶囊面板按钮 */
+.panel-actions button {
+  flex: 1; padding: 9px; border-radius: 999px;
+  border: 0.5px solid var(--pill-stroke);
+  background: var(--pill-fill);
+  color: #fff; font-size: 12px; cursor: pointer;
+  box-shadow: inset 0 1px 0 var(--pill-hi), 0 2px 8px rgba(0,0,0,0.22);
+  transition: background 0.2s, transform 0.15s;
+}
+.panel-actions button:hover { background: linear-gradient(160deg, rgba(255,255,255,0.28), rgba(255,255,255,0.08)); }
+.panel-actions button:active { transform: scale(0.96); }
+.panel-actions button:last-child { flex: 0 0 auto; padding: 9px 16px; }
+
+/* 测试面板表单 */
+.test-form { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.test-form label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--text-dim); }
+.test-form input, .test-form select {
+  background: rgba(255,255,255,0.07); border: 0.5px solid rgba(255,255,255,0.14);
+  border-radius: 10px; padding: 9px 11px; color: #fff; font-size: 13px;
+  outline: none; font-family: inherit;
+  box-shadow: inset 0 1px 3px rgba(0,0,0,0.25);
+}
+.test-form input:focus, .test-form select:focus { border-color: var(--accent); }
+.test-form select option { background: #2a2a2c; }
+.test-row { display: flex; gap: 12px; }
+.test-row label { flex: 1; }
+.test-send {
+  margin-top: 4px; padding: 11px; border-radius: 999px;
+  border: 0.5px solid rgba(255,255,255,0.22);
+  background: linear-gradient(135deg, rgba(10,132,255,0.9), rgba(94,92,234,0.9));
+  color: #fff; font-size: 13px; font-weight: 600; cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.4), 0 4px 14px rgba(10,132,255,0.35);
+  transition: filter 0.2s, transform 0.15s;
+}
+.test-send:hover { filter: brightness(1.12); }
+.test-send:active { transform: scale(0.98); }
+
+/* ============ 系统音乐模式 (SMTC 接管) ============
+   隐藏本地播放器专属控件(随机/循环/音量/播放列表),
+   播放/暂停/切歌按钮依然可用(转为 SMTC 命令)。 */
+body.system-music-mode #btnShuffle,
+body.system-music-mode #btnRepeat,
+body.system-music-mode #btnPlaylist { display: none; }
+body.system-music-mode .volume { visibility: hidden; }
+/* 进度条可拖动跳转: 保留指针手势与旋钮, 并扩大点击热区 */
+body.system-music-mode .progress-track { cursor: pointer; }
+body.system-music-mode .progress-knob { display: block; }
+.progress-track::before {
+  content: ""; position: absolute;
+  left: 0; right: 0; top: -9px; bottom: -9px; /* 热区扩展到 23px 高 */
+}
+body.is-seeking .progress-fill { transition: none; }
+body.is-seeking .progress-knob { transform: translateY(-50%) scale(1); }
+
+/* 系统音乐标识动画 (呼应波形) */
+body.system-music-mode .music-source-badge::before {
+  content: ""; display: inline-block;
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #0a84ff; margin-right: 5px; vertical-align: 1px;
+  box-shadow: 0 0 6px rgba(10,132,255,0.8);
+}
+.island.playing.system-media .music-source-badge::before { animation: orbPulse 1.2s ease-in-out infinite; }
+@keyframes orbPulse { 0%,100% { opacity: 1 } 50% { opacity: 0.35 } }
