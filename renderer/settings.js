@@ -155,8 +155,8 @@
   const DEFAULT_THEME_COLOR = '#0a84ff';
   let currentSettings = {
     features: { media: true, notifications: true, outsideClick: true, hoverExpand: true, autoCollapse: true, autoLaunch: false },
-    appearance: { glowStrength: 1.0, glowArea: 1.0, bounce: 65, themeColor: DEFAULT_THEME_COLOR, lyricMode: 'wrap' },
-    behavior: { locked: false, lockHoverExpand: true, autoCollapseMs: 3000 },
+    appearance: { glowStrength: 0.3, glowArea: 0.5, bounce: 50, themeColor: DEFAULT_THEME_COLOR, lyricMode: 'wrap' },
+    behavior: { locked: true, lockHoverExpand: true, autoCollapseMs: 3000, pauseIdleEnabled: true, pauseIdleMs: 5000 },
   };
 
   // 把主题色应用到 CSS 变量(设置窗口实时生效); 同时标记激活的预设色点

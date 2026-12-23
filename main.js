@@ -54,10 +54,12 @@ let lastBeatZero = false;
 //  设置持久化 (绿色版: 存 exe 同级的 userdata/settings.json, 不写注册表/AppData)
 // ============================================================
 const settingsPath = path.join(userDataDir, 'settings.json');
+// 默认配置已固化为当前使用的个性化设置(保存用户配置);
+// autoLaunch 仍默认 false: 避免新解压实例未经警告就写入注册表自启。
 const DEFAULT_SETTINGS = {
   features: { media: true, notifications: true, outsideClick: true, hoverExpand: true, autoCollapse: true, autoLaunch: false },
-  appearance: { glowStrength: 1.0, glowArea: 1.0, bounce: 65, themeColor: '#0a84ff', lyricMode: 'wrap' },
-  behavior: { locked: false, lockHoverExpand: true, autoCollapseMs: 3000 },
+  appearance: { glowStrength: 0.3, glowArea: 0.5, bounce: 50, themeColor: '#0a84ff', lyricMode: 'wrap' },
+  behavior: { locked: true, lockHoverExpand: true, autoCollapseMs: 3000, pauseIdleEnabled: true, pauseIdleMs: 5000 },
 };
 function loadSettings() {
   try {

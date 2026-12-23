@@ -93,6 +93,20 @@
             </div>
           </div>
         </div>
+        <div class="group">
+          <div class="group-title">暂停行为</div>
+          <div class="row">
+            <div class="row-info"><div class="row-label">暂停后自动回闲时</div><div class="row-desc">音乐暂停一段时间后清空封面与歌词</div></div>
+            <label class="switch"><input type="checkbox" data-setting="behavior.pauseIdleEnabled" checked><span class="slider"></span></label>
+          </div>
+          <div class="row column">
+            <div class="row-info"><div class="row-label">暂停回闲时时长</div><div class="row-desc"><span data-value-for="behavior.pauseIdleMs">5000</span> 毫秒</div></div>
+            <div class="range-wrap">
+              <input type="range" data-setting="behavior.pauseIdleMs" min="1000" max="15000" step="500" value="5000">
+              <span class="range-badge" data-value-for="behavior.pauseIdleMs">5000</span>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- ============ 外观 ============ -->

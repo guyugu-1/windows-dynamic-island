@@ -45,6 +45,11 @@
   // 用户主动收起标志: 收起后系统媒体轮询不再自动展开, 直到切歌或用户主动点击
   let userCollapsed = false;
   let lastSystemTitle = '';
+  // 暂停回闲时会清空封面 DOM 与主色; 主进程对同一 coverVersion 不重复推送 coverData,
+  // 因此渲染层保留最近一次封面/曲目信息, 供恢复播放或悬停展开时还原。
+  let cachedCoverSrc = '';
+  let cachedCoverRgb = null;
+  let cachedMediaMeta = null;
   // 媒体存活心跳: 音乐软件关闭后 SMTC 会话常残留旧元数据, 不再有心跳。
   // 超过阈值未收到心跳则视为音乐已关闭, 自动退回闲置态(清理封面/歌词/律动)。
   let lastMediaAliveTs = 0;
@@ -184,6 +189,9 @@
     if (currentState === State.IDLE || currentState === State.MINI) {
       hoverExpanded = true;
       userCollapsed = false;
+      // 暂停 5 秒已自动回闲时, 但 SMTC 会话仍在: 悬停展开时还原最近曲目信息/封面,
+      // 否则展开后只剩音符占位图, 且播放按钮无法使用。
+      if (!systemMode) restoreCachedMusic();
       setState(State.MUSIC);
       // 悬停展开后不启动 3 秒自动收缩, 由"移开"直接控制收缩
       clearAutoCollapse();
@@ -200,7 +208,9 @@
         hoverExpanded = false;
         userCollapsed = true;
         clearAutoCollapse();
-        setState(collapsedState());
+        // 悬停查看的是暂停中的旧曲目: 移开后继续回闲时(只显示时间), 不留 mini 胶囊
+        if (systemMode && !systemPlaying) exitSystemMedia(true);
+        else setState(collapsedState());
       }
     }, 120);
   }
@@ -668,8 +678,10 @@
     }
   }
 
-  function setCoverFromSystem(coverPath) {
+  function setCoverFromSystem(coverPath, opts = {}) {
     // 迷你态与展开态共用同一个封面元素, 由 CSS 状态类驱动几何连续变形
+    // keepCache=true: 仅清空可见 DOM(暂停回闲时), 保留缓存供悬停/恢复播放还原
+    const keepCache = !!opts.keepCache;
     const el = $('sharedCover');
     if (!el) return;
     el.classList.remove('has-image');
@@ -682,8 +694,11 @@
     if (!src) {
       el.innerHTML = '<svg viewBox="0 0 24 24" class="cover-note"><path d="M9 18V5l10-2v13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="18" r="3" fill="currentColor"/><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>';
       applyCoverColor(null);
+      if (!keepCache) { cachedCoverSrc = ''; cachedCoverRgb = null; }
       return;
     }
+    cachedCoverSrc = src;
+    cachedCoverRgb = null;
     el.innerHTML = '<img src="' + src + '" alt="cover" />';
     // 新封面立即继承当前旋转角度, 切歌/缩放开合都不跳相位
     const img = el.querySelector('img');
@@ -691,15 +706,43 @@
     if (img) {
       const done = () => {
         el.classList.add('has-image');
-        applyCoverColor(extractCoverColor(img));
+        const rgb = extractCoverColor(img);
+        applyCoverColor(rgb);
+        cachedCoverRgb = rgb;
       };
       if (img.complete && img.naturalWidth) {
         setTimeout(done, 0);
       } else {
         img.addEventListener('load', done, { once: true });
-        img.addEventListener('error', () => applyCoverColor(null), { once: true });
+        img.addEventListener('error', () => {
+          applyCoverColor(null);
+          if (!keepCache) { cachedCoverSrc = ''; cachedCoverRgb = null; }
+        }, { once: true });
       }
     }
+  }
+
+  // 暂停回闲时后悬停展开: 用缓存还原最近曲目的封面/主色/标题, 并恢复 SMTC 接管
+  // (此时系统会话仍在但处于 Paused, 点击播放按钮即可直接续播)
+  function restoreCachedMusic() {
+    if (!cachedMediaMeta || !cachedCoverSrc) return false;
+    const el = $('sharedCover');
+    if (el && !el.querySelector('img')) setCoverFromSystem(cachedCoverSrc, { keepCache: true });
+    if (cachedCoverRgb) applyCoverColor(cachedCoverRgb);
+    const m = cachedMediaMeta;
+    $('musicTitle').textContent = m.title || '未在播放';
+    $('musicArtist').textContent = (m.artist ? m.artist + ' · ' : '') + sourceLabel(m.source);
+    $('timeTotal').textContent = formatTime(m.duration || 0);
+    document.body.classList.add('system-music-mode');
+    systemMode = true;
+    systemMedia = m;
+    systemPlaying = false;
+    lastSystemTitle = m.title || '';
+    API.reportMode && API.reportMode(true);
+    resetPosAnchor(m.position || 0, false);
+    loadLyricsFor({ title: m.title, artist: m.artist });
+    syncLyric(estimatedPos());
+    return true;
   }
 
   // 切歌过渡期保护: 播放器切歌瞬间 SMTC 常短暂进入 Stopped/Changing 或空标题,
@@ -707,9 +750,23 @@
   // 才真正退出系统接管, 期间若收到有效播放事件则取消。
   let mediaCloseTimer = null;
   const MEDIA_CLOSE_DELAY = 2200; // 毫秒, 大于切歌过渡帧的典型持续时间
+  // 暂停后自动退出系统接管回闲时(清封面/主色/歌词/律动), 时长与开关可在设置中调整
+  let pauseIdleTimer = null;
+  let pauseIdleEnabled = true;
+  let pauseIdleMs = 5000;
 
-  function exitSystemMedia() {
-    if (!systemMode) return;
+  // keepCoverCache=true 仅用于"暂停 5 秒自动回闲时"及悬停查看后移开:
+  // SMTC 会话与曲目未变, 保留封面/主色缓存, 恢复播放或再次悬停时可直接还原。
+  function exitSystemMedia(keepCoverCache) {
+    clearTimeout(pauseIdleTimer); pauseIdleTimer = null;
+    // 回闲时是系统行为而非用户主动收起: 清除收起标志, 否则再次播放时
+    // onSystemMedia 会因 userCollapsed=true 拒绝自动展开为播放态。
+    userCollapsed = false;
+    hoverExpanded = false;
+    if (!systemMode) {
+      if (!keepCoverCache) { cachedCoverSrc = ''; cachedCoverRgb = null; cachedMediaMeta = null; }
+      return;
+    }
     systemMode = false;
     systemMedia = null;
     systemPlaying = false;
@@ -718,7 +775,8 @@
     clearLyrics();
     // 关键: 共享封面层在 idle 态虽被 CSS 隐藏, 但 DOM 里仍留着上一首的 img 与
     // --cover-rgb 主色。若不清空, 下次短暂无封面会话/过渡帧会闪出旧封面与旧光效。
-    setCoverFromSystem('');
+    setCoverFromSystem('', { keepCache: !!keepCoverCache });
+    if (!keepCoverCache) { cachedCoverSrc = ''; cachedCoverRgb = null; cachedMediaMeta = null; }
     document.body.classList.remove('system-music-mode');
     lastSystemTitle = '';
     resetPosAnchor(0, false);
@@ -731,6 +789,7 @@
   }
 
   function onSystemMedia(evt) {
+    const wasPlaying = systemPlaying;
     const isClosing = !evt || !evt.title || ['Closed', 'Stopped', 'Off'].includes(evt.status);
     // Off 是用户主动关闭音乐识别功能: 立即执行, 不走延迟
     if (evt && evt.status === 'Off') {
@@ -739,6 +798,7 @@
       return;
     }
     if (isClosing) {
+      clearTimeout(pauseIdleTimer); pauseIdleTimer = null;
       // 延迟确认关闭: 切歌过渡帧(Stopped/空标题)通常在 1~2 秒内被下一首的有效事件覆盖
       if (!mediaCloseTimer && systemMode) {
         mediaCloseTimer = setTimeout(() => { mediaCloseTimer = null; exitSystemMedia(); }, MEDIA_CLOSE_DELAY);
@@ -748,19 +808,34 @@
     // 收到有效播放事件: 取消待确认的关闭, 保留当前会话(封面/歌词不被误清)
     if (mediaCloseTimer) { clearTimeout(mediaCloseTimer); mediaCloseTimer = null; }
 
+    const wasSystem = systemMode;
     systemMedia = evt;
     systemPlaying = !!evt.playing;
+    systemMode = true;
+    API.reportMode && API.reportMode(true);
     lastMediaAliveTs = Date.now(); // 有效会话即视为存活, 刷新心跳
-    // 播放中启动律动, 暂停归零; stopBeat 幂等, 每 2 秒轮询重复调用无副作用
-    if (systemPlaying) startBeat(); else stopBeat();
-    const wasSystem = systemMode;
+    // 播放中启动律动并取消暂停倒计时; 暂停归零并启动 5 秒回闲时倒计时。
+    // 用 !pauseIdleTimer 防止暂停期间切歌/重复事件不断顺延计时。
+    if (systemPlaying) {
+      clearTimeout(pauseIdleTimer); pauseIdleTimer = null;
+      startBeat();
+    } else {
+      stopBeat();
+      if (pauseIdleEnabled && !pauseIdleTimer) {
+        // 暂停回闲时保留封面缓存(曲目未变), 再次播放/悬停展开可还原
+        pauseIdleTimer = setTimeout(() => { pauseIdleTimer = null; exitSystemMedia(true); }, pauseIdleMs);
+      }
+    }
+    // 从暂停恢复播放: 解除此前(含暂停期间)的收起标志, 让灵动岛自动回到播放态
+    if (systemPlaying && !wasPlaying) {
+      userCollapsed = false;
+      hoverExpanded = false;
+    }
     const trackChanged = evt.title !== lastSystemTitle;
     // 切歌(标题变化): 记录新标题并加载歌词, 但不再重置收起标志 -> 切歌不会自动展开
     if (trackChanged) {
       lastSystemTitle = evt.title;
     }
-    systemMode = true;
-    API.reportMode && API.reportMode(true);
 
     // 更新音乐态 UI
     $('musicTitle').textContent = evt.title || '未知曲目';
@@ -769,11 +844,20 @@
     // file:// URL 命中内存缓存; data URL 也不会污染 canvas, 主色提取能正常拿到。
     if (evt.coverData) {
       setCoverFromSystem(evt.coverData);
-    } else if (!evt.cover) {
+    } else if (evt.cover) {
+      // 恢复播放同一首歌时 coverVersion 未变, 主进程不会重发 coverData;
+      // 若此前暂停回闲时清空了封面 DOM, 则从渲染层缓存还原, 避免封面丢失。
+      const coverEl = $('sharedCover');
+      if (coverEl && !coverEl.querySelector('img') && cachedCoverSrc) {
+        setCoverFromSystem(cachedCoverSrc, { keepCache: true });
+        if (cachedCoverRgb) applyCoverColor(cachedCoverRgb);
+      }
+    } else {
       setCoverFromSystem('');
     }
     const dur = evt.duration || 0;
     const pos = evt.position || 0;
+    cachedMediaMeta = { title: evt.title, artist: evt.artist, source: evt.source, duration: dur, position: pos };
     // 每次 media 事件都无条件重置本地推算锚点。
     // 不能在 pos 不变时跳过: SMTC/QQ音乐切歌或缓冲时 position 会短暂停滞(连续上报同一个值),
     // 此时 120ms ticker 仍按 (now-ts) 累加, 锚点不刷新就会越跑越远 —— 曾出现显示 2:40 而
@@ -1019,6 +1103,7 @@
     if (e.target.closest('button, input, .progress-track, .pl-item, .panel')) return;
     if (currentState === State.IDLE || currentState === State.MINI) {
       userCollapsed = false; // 用户主动展开, 恢复自动接管
+      if (!systemMode) restoreCachedMusic(); // 暂停回闲时后手动点开也还原封面/曲目
       setState(State.MUSIC);
     }
   });
@@ -1276,6 +1361,14 @@
       // 自动收起时长
       if (isFinite(b.autoCollapseMs) && b.autoCollapseMs >= 500) {
         AUTO_COLLAPSE_MS = Number(b.autoCollapseMs);
+      }
+      // 暂停回闲时: 开关与时长
+      if (typeof b.pauseIdleEnabled === 'boolean') {
+        pauseIdleEnabled = b.pauseIdleEnabled;
+        if (!pauseIdleEnabled) { clearTimeout(pauseIdleTimer); pauseIdleTimer = null; }
+      }
+      if (isFinite(b.pauseIdleMs) && b.pauseIdleMs >= 500) {
+        pauseIdleMs = Number(b.pauseIdleMs);
       }
       // 固定穿透态下是否允许悬停展开
       if (typeof b.lockHoverExpand === 'boolean') {
